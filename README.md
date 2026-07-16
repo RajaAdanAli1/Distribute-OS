@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DistributeOS — Purchase & Principal Management Panel
 
-## Getting Started
+Student build for **Module 10 · Layer 3 Mockup M07**. Rebuilds the HTML mockup as a Next.js 15 App Router panel with Prisma + PostgreSQL APIs.
 
-First, run the development server:
+## Stack
+
+| Layer | Tech |
+|-------|------|
+| Frontend | Next.js 15, TypeScript, Tailwind, shadcn-style UI |
+| Backend | Prisma 5 + PostgreSQL, App Router API routes |
+| Auth | Header-based JWT stand-in (`x-tenant-id`, `x-role`) / bypass in dev |
+| Jobs | BullMQ (optional `REDIS_URL`) for PO notify + claim PDF |
+
+## Golden Rules
+
+1. **tenantId** on every query  
+2. All PKR amounts as **integer paisa** (never float)  
+3. **Soft-delete** only (`isDeleted` + `deletedAt`)  
+4. Slow work (PO send, claim PDF, price expiry) via **BullMQ**, not awaited in the route
+
+## Screens (build order)
+
+1. `/purchase/pricelist` — Price List Management  
+2. `/purchase/orders` — Purchase Order Management  
+3. `/purchase/grn-matching` — GRN 3-way match  
+4. `/purchase/principals/[id]` — Principal ledger  
+5. `/purchase/claims` — Scheme claims  
+6. `/purchase/suppliers` — Supplier scorecard  
+
+## Setup
 
 ```bash
+cp .env.example .env
+# set DATABASE_URL to your Supabase/Postgres connection
+
+npm install
+npx prisma migrate dev --name init
+npx prisma db seed
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) (redirects to Price List).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Reference mockup (copied to public): `/distributeos-purchase-principal-panel-v1.html`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## API Contracts
 
-## Learn More
+| Method | Endpoint | Roles |
+|--------|----------|-------|
+| POST | `/api/purchase/pricelist` | PURCHASE_MGR |
+| GET | `/api/purchase/pricelist/active?skuId&principalId` | PURCHASE_MGR+ |
+| POST/GET | `/api/purchase/orders` | PURCHASE_MGR |
+| PATCH | `/api/purchase/orders/:id/status` | PURCHASE_MGR |
+| POST/GET | `/api/purchase/grn-match` | PURCHASE_MGR, WH_MGR |
+| GET | `/api/purchase/principals/:id/ledger` | FINANCE, PURCHASE_MGR |
+| GET | `/api/purchase/claims/eligible` | FINANCE+ |
+| POST/GET | `/api/purchase/claims` | FINANCE+ |
+| GET | `/api/purchase/suppliers/scorecard?period` | PURCHASE_MGR |
 
-To learn more about Next.js, take a look at the following resources:
+All responses: `{ data, error, message }`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Auth (dev)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Send headers (or rely on `AUTH_BYPASS` / development defaults):
 
-## Deploy on Vercel
+```
+x-tenant-id: tenant_demo
+x-user-id: user_demo
+x-role: PURCHASE_MGR
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Replace `src/lib/auth.ts` with Supabase JWT verification for production.

@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #F0F4FA;
+  --surface: #FFFFFF;
+  --surface2: #F6F8FD;
+  --surface3: #EDF1F9;
+  --border: #DDE4F0;
+  --border-strong: #B8C4DA;
+  --primary: #1558D6;
+  --primary-hover: #1147B8;
+  --primary-subtle: #EBF0FD;
+  --secondary: #0D1F3C;
+  --secondary-mid: #162A50;
+  --secondary-text: #A8BEDD;
+  --success: #0B7A4A;
+  --success-subtle: #E6F5EE;
+  --warning: #C96B0A;
+  --warning-subtle: #FDF3E7;
+  --danger: #C0392B;
+  --danger-subtle: #FDECEB;
+  --info: #2563EB;
+  --info-subtle: #EBF1FD;
+  --gold: #D4820A;
+  --gold-subtle: #FEF3DC;
+  --text: #0F172A;
+  --text-dim: #334155;
+  --text-muted: #64748B;
+  --text-sidebar: #CBD8EC;
+  --font-display: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
+  --font-body: var(--font-inter), Inter, sans-serif;
+  --font-mono: var(--font-jetbrains), "JetBrains Mono", monospace;
+  --sidebar-w: 250px;
+  --topbar-h: 64px;
+  --pulse-h: 48px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+* { box-sizing: border-box; }
+
+html { font-size: 14px; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  min-height: 100vh;
+  overflow-x: hidden;
 }
+
+.mono { font-family: var(--font-mono); }
+.mono-sm { font-family: var(--font-mono); font-size: 12px; }
+
+@keyframes pulse-glow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+.animate-pulse-glow { animation: pulse-glow 1.5s ease-in-out infinite; }

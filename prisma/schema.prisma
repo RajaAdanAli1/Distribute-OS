@@ -1,0 +1,361 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+// App roles live in src/lib/roles.ts (JWT claim, not a DB enum)
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  ACKNOWLEDGED
+  PARTIALLY_RECEIVED
+  FULLY_RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+enum PriceTier {
+  A
+  B
+  C
+}
+
+enum PurchaseSchemeType {
+  BUY_X_GET_Y
+  VOLUME_REBATE
+  SEASONAL
+}
+
+enum PrincipalClaimStatus {
+  PENDING_SUBMISSION
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum LedgerEntryType {
+  INVOICE
+  PAYMENT
+  CREDIT_NOTE
+  CLAIM_SETTLEMENT
+}
+
+enum GrnMatchStatus {
+  PENDING
+  MATCHED
+  VARIANCE
+  DISPUTED
+  APPROVED_WITH_VARIANCE
+}
+
+enum RewardType {
+  FREE_UNITS
+  PERCENT_REBATE
+  FLAT_AMOUNT
+}
+
+// ─── Shared / Warehouse stubs (referenced, not owned) ─────────────────────────
+
+model Sku {
+  id          String   @id @default(cuid())
+  tenantId    String
+  code        String
+  name        String
+  unit        String   @default("ctn")
+  isDeleted   Boolean  @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  priceLists      PriceList[]
+  purchaseOrderLines PurchaseOrderLine[]
+  grnLines        GrnLine[]
+  damagedStock    DamagedStock[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isDeleted])
+}
+
+model Grn {
+  id              String   @id @default(cuid())
+  tenantId        String
+  grnNumber       String
+  poId            String
+  principalId     String
+  receivedAt      DateTime @default(now())
+  supplierInvoice String?
+  isDeleted       Boolean  @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  purchaseOrder PurchaseOrder @relation(fields: [poId], references: [id])
+  principal     Principal     @relation(fields: [principalId], references: [id])
+  lines         GrnLine[]
+  matchResult   GrnMatchResult?
+
+  @@unique([tenantId, grnNumber])
+  @@index([tenantId, poId])
+  @@index([tenantId, isDeleted])
+}
+
+model GrnLine {
+  id        String   @id @default(cuid())
+  tenantId  String
+  grnId     String
+  skuId     String
+  qty       Int
+  unitCost  Int // paisa
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  grn Grn @relation(fields: [grnId], references: [id])
+  sku Sku @relation(fields: [skuId], references: [id])
+
+  @@index([tenantId, grnId])
+}
+
+model DamagedStock {
+  id          String   @id @default(cuid())
+  tenantId    String
+  skuId       String
+  principalId String
+  qty         Int
+  reportedAt  DateTime @default(now())
+  isDeleted   Boolean  @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sku       Sku       @relation(fields: [skuId], references: [id])
+  principal Principal @relation(fields: [principalId], references: [id])
+
+  @@index([tenantId, principalId])
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  tenantId    String
+  principalId String
+  amount      Int // paisa
+  method      String
+  paidAt      DateTime @default(now())
+  reference   String?
+  isDeleted   Boolean  @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  principal Principal @relation(fields: [principalId], references: [id])
+
+  @@index([tenantId, principalId])
+}
+
+model CreditNote {
+  id          String   @id @default(cuid())
+  tenantId    String
+  principalId String
+  amount      Int // paisa
+  reason      String?
+  issuedAt    DateTime @default(now())
+  isDeleted   Boolean  @default(false)
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  principal Principal @relation(fields: [principalId], references: [id])
+
+  @@index([tenantId, principalId])
+}
+
+// ─── Purchase & Principal models ──────────────────────────────────────────────
+
+model Principal {
+  id            String   @id @default(cuid())
+  tenantId      String
+  name          String
+  ntn           String?
+  contactPerson String?
+  phone         String?
+  address       String?
+  paymentTerms  Int      @default(30) // days
+  isDeleted     Boolean  @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  priceLists     PriceList[]
+  schemes        PurchaseScheme[]
+  claims         PrincipalClaim[]
+  ledgerEntries  PrincipalLedgerEntry[]
+  grns           Grn[]
+  payments       Payment[]
+  creditNotes    CreditNote[]
+  damagedStock   DamagedStock[]
+
+  @@index([tenantId, isDeleted])
+  @@index([tenantId, name])
+}
+
+model PurchaseOrder {
+  id            String              @id @default(cuid())
+  tenantId      String
+  principalId   String
+  poNumber      String
+  status        PurchaseOrderStatus @default(DRAFT)
+  totalValue    Int                 @default(0) // paisa
+  sentAt        DateTime?
+  expectedDate  DateTime?
+  acknowledgedAt DateTime?
+  closedAt      DateTime?
+  cancelledAt   DateTime?
+  isDeleted     Boolean             @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  principal Principal            @relation(fields: [principalId], references: [id])
+  lines     PurchaseOrderLine[]
+  grns      Grn[]
+
+  @@unique([tenantId, poNumber])
+  @@index([tenantId, status, isDeleted])
+  @@index([tenantId, principalId])
+}
+
+model PurchaseOrderLine {
+  id             String   @id @default(cuid())
+  tenantId       String
+  purchaseOrderId String
+  skuId          String
+  qty            Int
+  unitPrice      Int // paisa — from active PriceList
+  lineTotal      Int // paisa
+  receivedQty    Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  sku           Sku           @relation(fields: [skuId], references: [id])
+
+  @@index([tenantId, purchaseOrderId])
+}
+
+model PriceList {
+  id            String    @id @default(cuid())
+  tenantId      String
+  principalId   String
+  skuId         String
+  tier          PriceTier @default(A)
+  unitPrice     Int // paisa
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  version       Int       @default(1)
+  expiringSoon  Boolean   @default(false)
+  isDeleted     Boolean   @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  principal Principal @relation(fields: [principalId], references: [id])
+  sku       Sku       @relation(fields: [skuId], references: [id])
+
+  @@index([tenantId, principalId, skuId, isDeleted])
+  @@index([tenantId, effectiveFrom, effectiveTo])
+}
+
+model PurchaseScheme {
+  id           String             @id @default(cuid())
+  tenantId     String
+  principalId  String
+  name         String
+  type         PurchaseSchemeType
+  thresholdQty Int
+  rewardType   RewardType
+  rewardValue  Int // paisa or units depending on rewardType
+  startDate    DateTime
+  endDate      DateTime
+  isDeleted    Boolean            @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  principal Principal        @relation(fields: [principalId], references: [id])
+  claims    PrincipalClaim[]
+
+  @@index([tenantId, principalId, isDeleted])
+}
+
+model PrincipalClaim {
+  id               String               @id @default(cuid())
+  tenantId         String
+  principalId      String
+  purchaseSchemeId String
+  claimNumber      String
+  periodStart      DateTime
+  periodEnd        DateTime
+  claimedQty       Int
+  claimedValue     Int // paisa
+  status           PrincipalClaimStatus @default(PENDING_SUBMISSION)
+  documentUrl      String?
+  submittedAt      DateTime?
+  resolvedAt       DateTime?
+  isDeleted        Boolean              @default(false)
+  deletedAt        DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  principal      Principal      @relation(fields: [principalId], references: [id])
+  purchaseScheme PurchaseScheme @relation(fields: [purchaseSchemeId], references: [id])
+
+  @@unique([tenantId, claimNumber])
+  @@index([tenantId, status, isDeleted])
+  @@index([tenantId, principalId])
+}
+
+model PrincipalLedgerEntry {
+  id             String          @id @default(cuid())
+  tenantId       String
+  principalId    String
+  type           LedgerEntryType
+  amount         Int // paisa (positive)
+  isDebit        Boolean // true = increases payable
+  referenceId    String?
+  referenceType  String?
+  description    String?
+  runningBalance Int // paisa
+  entryDate      DateTime        @default(now())
+  isDeleted      Boolean         @default(false)
+  deletedAt      DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  principal Principal @relation(fields: [principalId], references: [id])
+
+  @@index([tenantId, principalId, entryDate])
+  @@index([tenantId, isDeleted])
+}
+
+model GrnMatchResult {
+  id         String         @id @default(cuid())
+  tenantId   String
+  grnId      String         @unique
+  poId       String
+  status     GrnMatchStatus @default(PENDING)
+  matched    Boolean        @default(false)
+  variances  Json // VarianceLine[]
+  resolvedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  grn Grn @relation(fields: [grnId], references: [id])
+
+  @@index([tenantId, status])
+}
